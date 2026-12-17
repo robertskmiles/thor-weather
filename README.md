@@ -37,8 +37,8 @@ wanted; the code needs no changes for that.
   original did); in daily views they show the typical daily range.
 - **Long views:** daily range envelope plus a 1-year running mean (the old "global
   warming" view), share of wet days, per-pixel aggregation.
-- **Panes:** sky/cloud strip, precipitation probability, temperature (with the original
-  WeatherSpark icons, feels-like, dew point, daily max/min labels), precipitation amount,
+- **Panes:** sky/cloud strip, precipitation probability, temperature (with weather
+  icons, feels-like, dew point, daily max/min labels), precipitation amount,
   wind with direction arrows and gusts; optional humidity, pressure, cloud layers, UV,
   visibility, snow depth.
 - **Radar map:** Leaflet + OpenStreetMap with RainViewer radar playback (last ~2 hours,
@@ -78,7 +78,7 @@ viewed daily. The Graphs menu shows today's total from this browser.
 | `js/map.js`     | Leaflet map + RainViewer radar playback                              |
 | `js/tz.js`      | location time-zone maths (independent of the browser's zone)         |
 | `js/sun.js`     | sunrise/sunset for night shading                                     |
-| `js/icons.js`   | weather icons composited from the original bitmaps in `img/ws/`      |
+| `js/icons.js`   | weather icons drawn as vector layers (sun/moon, cloud, precip)       |
 | `js/units.js`   | unit conversion                                                      |
 | `js/store.js`   | IndexedDB cache + settings                                           |
 
