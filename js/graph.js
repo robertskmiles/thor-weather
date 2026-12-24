@@ -8,7 +8,8 @@ import { nowHour } from './data.js';
 export const MIN_T = Date.UTC(1940, 0, 1);
 export const HOURLY_MAX_SPAN = 21 * DAY;
 
-export const THEME = {
+const LIGHT = {
+  dark: false,
   bg: '#ffffff',
   headerBg: '#f4f6f9',
   todayHeader: '#e6e0f5',
@@ -40,11 +41,68 @@ export const THEME = {
   fcBand: 'rgba(210, 47, 44, 0.13)',
   fcBandInner: 'rgba(210, 47, 44, 0.16)',
   crosshair: 'rgba(0, 0, 0, 0.45)',
+  todayText: '#3d2c78',
+  halo: 'rgba(255, 255, 255, 0.85)',
+  labelBg: 'rgba(255, 255, 255, 0.94)',
+  timePill: '#33475e',
+  skyEmpty: '#f1f3f5',
+  typicalFill: 'rgba(0, 0, 0, 0.07)',
+  pastLight: 'rgba(0, 0, 0, 0.45)',
+  trend: '#1c6fd6',
+  cloudBar: '110, 118, 130',
+  rainRgb: [47, 115, 201], mixedRgb: [93, 147, 181], snowRgb: [143, 127, 214],
 };
+
+const DARK = {
+  dark: true,
+  bg: '#12171d',
+  headerBg: '#1a2129',
+  todayHeader: '#2f2a4a',
+  today: 'rgba(150, 126, 232, 0.10)',
+  night: 'rgba(0, 0, 0, 0.30)',
+  grid: 'rgba(255, 255, 255, 0.07)',
+  gridStrong: 'rgba(255, 255, 255, 0.19)',
+  text: '#e3e8ed',
+  text2: '#a8b3be',
+  text3: '#8a96a2',
+  sep: '#303a45',
+  past: '#e6e6e6',
+  fc: '#ff6b63',
+  fcLight: 'rgba(255, 107, 99, 0.5)',
+  climOuter: '#1f262d',
+  climMid: '#2a323a',
+  climInner: '#39424c',
+  climLine: '#7d8791',
+  freezing: '#5fa8e6',
+  now: '#ffa01f',
+  precipLine: '#5cc274',
+  precipFill: 'rgba(92, 194, 116, 0.28)',
+  precipPast: '86, 184, 108',
+  rain: '#5a9df0',
+  snow: '#a99bf0',
+  mixed: '#7ab0d2',
+  dew: '#58b582',
+  feels: '#c08ae0',
+  fcBand: 'rgba(255, 107, 99, 0.15)',
+  fcBandInner: 'rgba(255, 107, 99, 0.18)',
+  crosshair: 'rgba(255, 255, 255, 0.5)',
+  todayText: '#cfc4ff',
+  halo: 'rgba(18, 23, 29, 0.85)',
+  labelBg: 'rgba(28, 35, 43, 0.95)',
+  timePill: '#4a637f',
+  skyEmpty: '#1a2129',
+  typicalFill: 'rgba(255, 255, 255, 0.08)',
+  pastLight: 'rgba(255, 255, 255, 0.5)',
+  trend: '#5a9df0',
+  rainRgb: [90, 157, 240], mixedRgb: [122, 176, 210], snowRgb: [169, 155, 240],
+};
+
+// The palette in use. Panes read it as they draw, so switching only needs a redraw.
+export const THEME = { ...LIGHT };
 
 // Categorical slots (fixed order, colour follows the model; the selected model is drawn
 // in the "forecast red" role instead).
-export const MODEL_COLORS = {
+const MODEL_LIGHT = {
   best_match: '#6b6b6b',
   ecmwf_ifs025: '#257de0',
   gfs_seamless: '#f47230',
@@ -54,6 +112,13 @@ export const MODEL_COLORS = {
   gem_seamless: '#008a17',
   jma_seamless: '#6a4ce2',
 };
+const MODEL_DARK = { ...MODEL_LIGHT, best_match: '#a5a5a5', ecmwf_ifs025: '#4f9cf0', gem_seamless: '#3fb055', jma_seamless: '#9a83f5' };
+export const MODEL_COLORS = { ...MODEL_LIGHT };
+
+export function setPalette(dark) {
+  Object.assign(THEME, dark ? DARK : LIGHT);
+  Object.assign(MODEL_COLORS, dark ? MODEL_DARK : MODEL_LIGHT);
+}
 
 export const FONT = '11px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 export const FONT_SMALL = '10px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
@@ -153,7 +218,7 @@ export function rangeOf(R, segs, acc = { lo: Infinity, hi: -Infinity }, pad = HO
   return acc;
 }
 
-export function haloText(ctx, text, x, y, color = THEME.text2, halo = 'rgba(255,255,255,0.85)') {
+export function haloText(ctx, text, x, y, color = THEME.text2, halo = THEME.halo) {
   ctx.save();
   ctx.lineWidth = 3;
   ctx.strokeStyle = halo;
@@ -761,7 +826,7 @@ export class Graph {
       ctx.font = FONT_BOLD;
       const w = ctx.measureText(text).width + 12;
       const x0 = Math.max(1, Math.min(this.W - w - 1, px - w / 2));
-      ctx.fillStyle = '#33475e';
+      ctx.fillStyle = THEME.timePill;
       ctx.beginPath(); ctx.roundRect(x0, axis.top + 1, w, axis.h - 2, 4); ctx.fill();
       ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText(text, x0 + w / 2, axis.top + axis.h / 2 + 0.5);
@@ -799,7 +864,7 @@ export class Graph {
     if (x0 < 1) { s = 1; x0 = px + 8; }
     if (x0 + w > this.W - 1) { s = -1; x0 = px - 8 - w; }
     const y0 = Math.round(l.y - h / 2);
-    const color = l.color || '#8b949e';
+    const color = l.color || THEME.text3;
     // Leader from the box to the data point.
     if (!Number.isNaN(l.py)) {
       ctx.strokeStyle = color;
@@ -811,7 +876,7 @@ export class Graph {
       ctx.fillStyle = color;
       ctx.beginPath(); ctx.arc(px, l.py, 2.5, 0, Math.PI * 2); ctx.fill();
     }
-    ctx.fillStyle = 'rgba(255,255,255,0.94)';
+    ctx.fillStyle = THEME.labelBg;
     ctx.strokeStyle = color;
     ctx.lineWidth = 1;
     ctx.beginPath(); ctx.roundRect(x0 + 0.5, y0 + 0.5, w, h, 3); ctx.fill(); ctx.stroke();

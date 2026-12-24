@@ -46,6 +46,8 @@ wanted; the code needs no changes for that.
   and midnight doesn't, so 6pm–4am rain is one total. Rain lasting over 36 hours is split by
   day (a first or last part under 6 hours joins its neighbour). Hovering adds the calendar
   day's total. In daily views it shows precipitation since 1 January against the average.
+- **Dark mode:** follows the device by default. The ☀/☾ buttons override it; Theme in the
+  Graphs menu goes back to matching the device.
 - **Radar map:** Leaflet + OpenStreetMap with RainViewer radar playback (last ~2 hours,
   global). Click the map to pick a location.
 

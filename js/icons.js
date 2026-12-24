@@ -51,11 +51,25 @@ const cloudFromWmo = (w) => (w === 0 ? 0.1 : w === 1 ? 0.3 : w === 2 ? 0.5 : 0.9
 
 const SUN = '#f7b51e', SUN_RAY = '#f29d12';
 const MOON = '#f4efd2', MOON_EDGE = '#a9a487';
-const RAIN = '#2b78c9', ICE = '#5fb4d9';
+const ICE = '#5fb4d9';
+let RAIN = '#2b78c9', SNOW = '#4d86c4';
 const CLOUD = {
   dry: { fill: '#ffffff', back: '#e4e9ee', edge: '#8e9ba8' },
   wet: { fill: '#aab4be', back: '#c9d0d7', edge: '#66737f' },
 };
+const CLOUD_DARK = {
+  dry: { fill: '#b4bdc6', back: '#8b96a1', edge: '#5d6873' },
+  wet: { fill: '#7b8792', back: '#616c77', edge: '#46515c' },
+};
+let onDark = false;
+
+// Icons drawn straight onto a dark graph: lighter rain and snow, less glaring cloud.
+export function setIconsDark(dark) {
+  RAIN = dark ? '#5a9df0' : '#2b78c9';
+  SNOW = dark ? '#a9cdf5' : '#4d86c4';
+  onDark = dark;
+  cache.clear();
+}
 
 function sun(c) {
   c.save();
@@ -105,8 +119,8 @@ function cloud(c, cx, base, w, fill, edge) {
 }
 
 // Cloud layer by cover level 1–4 (few, scattered, broken, overcast); level -1 = unknown.
-function clouds(c, level, wet) {
-  const k = wet ? CLOUD.wet : CLOUD.dry;
+function clouds(c, level, wet, background) {
+  const k = (onDark && !background ? CLOUD_DARK : CLOUD)[wet ? 'wet' : 'dry'];
   const base = wet ? 29 : 32;
   if (level === -1) {
     c.setLineDash([2.5, 2]);
@@ -154,7 +168,7 @@ function bolt(c) {
 
 // Precipitation below the cloud, y ≈ 31–44. Snow is white on the sky tile, blue on white.
 function precip(c, code, background) {
-  const snow = background ? '#ffffff' : '#4d86c4';
+  const snow = background ? '#ffffff' : SNOW;
   switch (code) {
     case DRIZZLE:
       for (const [x, y] of [[15, 34], [23, 33], [31, 34], [19, 40], [27, 40]]) dot(c, x, y, 1.3, RAIN);
@@ -216,7 +230,7 @@ function render(pw, ph, isDay, level, code, background, isFog) {
     c.beginPath(); c.roundRect(0, 0, ICON_W, ICON_H, 5); c.fill();
   }
   if (level < 4) (isDay ? sun(c) : moon(c));
-  if (level !== 0) clouds(c, level, code > 0);
+  if (level !== 0) clouds(c, level, code > 0, background);
   if (code > 0) precip(c, code, background);
   if (isFog) fog(c, background);
   return cv;

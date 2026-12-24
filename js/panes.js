@@ -196,14 +196,13 @@ function modelRows(R, name, t, format, labelFn) {
 
 function mix(a, b, k) { return a.map((x, i) => Math.round(x + (b[i] - x) * k)); }
 const rgb = (c) => `rgb(${c[0]},${c[1]},${c[2]})`;
-const SKY_LUT = [[], []];
-for (let i = 0; i <= 100; i++) {
-  const k = Math.pow(i / 100, 0.85);
-  SKY_LUT[0][i] = rgb(mix([96, 160, 222], [178, 182, 188], k));
-  SKY_LUT[1][i] = rgb(mix([34, 48, 86], [96, 101, 110], k));
-}
+// Clear -> overcast, by day and by night. On the dark theme cloud must not be brighter than
+// clear sky, or it reads as the wrong way round.
+const skyLut = (clear, overcast) => Array.from({ length: 101 }, (_, i) => rgb(mix(clear, overcast, Math.pow(i / 100, 0.85))));
+const SKY_LIGHT = [skyLut([96, 160, 222], [178, 182, 188]), skyLut([34, 48, 86], [96, 101, 110])];
+const SKY_DARK = [skyLut([84, 152, 222], [98, 103, 110]), skyLut([36, 58, 118], [50, 53, 59])];
 function skyColor(cc, night) {
-  return SKY_LUT[night ? 1 : 0][Math.round(Math.max(0, Math.min(100, cc)))];
+  return (THEME.dark ? SKY_DARK : SKY_LIGHT)[night ? 1 : 0][Math.round(Math.max(0, Math.min(100, cc)))];
 }
 
 // Synthesize a weather code for a past day from daily aggregates.
@@ -218,7 +217,7 @@ function precipColor(rainMm, snowCm, alpha = 1) {
   const snowWater = (snowCm || 0) * 10 / 7;
   const total = Math.max(rainMm || 0, snowWater);
   const f = total > 0 ? Math.min(1, snowWater / total) : 0;
-  const c = f > 0.8 ? [143, 127, 214] : f > 0.2 ? [93, 147, 181] : [47, 115, 201];
+  const c = f > 0.8 ? THEME.snowRgb : f > 0.2 ? THEME.mixedRgb : THEME.rainRgb;
   return `rgba(${c[0]},${c[1]},${c[2]},${alpha})`;
 }
 
@@ -245,7 +244,7 @@ export const headerPane = {
       const w = ctx.measureText(label).width;
       let cx = (va + vb) / 2;
       cx = Math.max(va + w / 2 + 4, Math.min(vb - w / 2 - 4, cx));
-      ctx.fillStyle = p.today ? '#3d2c78' : THEME.text;
+      ctx.fillStyle = p.today ? THEME.todayText : THEME.text;
       ctx.fillText(label, cx, top + h / 2 + 0.5);
     }
   },
@@ -280,7 +279,7 @@ export const skyPane = {
   id: 'sky', label: 'Sky', height: 16, dailyGroups: ['c'],
   draw(R, top, h) {
     const { ctx, ds } = R;
-    ctx.fillStyle = '#f1f3f5';
+    ctx.fillStyle = THEME.skyEmpty;
     ctx.fillRect(0, top, R.W, h);
     const C = ds.climate;
     if (R.mode === 'hourly') {
@@ -375,7 +374,7 @@ export const precipProbPane = {
         ctx.beginPath(); ctx.moveTo(pts[0].x, yB);
         for (const p of pts) ctx.lineTo(p.x, y(p.v));
         ctx.lineTo(pts[pts.length - 1].x, yB); ctx.closePath();
-        ctx.fillStyle = 'rgba(0,0,0,0.07)'; ctx.fill();
+        ctx.fillStyle = THEME.typicalFill; ctx.fill();
         climLine(R, C.wet, y, THEME.climLine, 1);
       }
       const [past, fut] = splitAt(ds.dailySegs('precipitation_sum', R.t0, R.t1), R.todayStart);
@@ -659,8 +658,8 @@ export const tempPane = {
       pen = true;
     }
     ctx.lineJoin = 'round';
-    ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 5; ctx.stroke();
-    ctx.strokeStyle = '#1c6fd6'; ctx.lineWidth = 2.2; ctx.stroke();
+    ctx.strokeStyle = THEME.halo; ctx.lineWidth = 5; ctx.stroke();
+    ctx.strokeStyle = THEME.trend; ctx.lineWidth = 2.2; ctx.stroke();
     ctx.restore();
   },
 
@@ -698,7 +697,7 @@ export const tempPane = {
         if (!place(px - w / 2, by, w, 24)) continue;
         ctx.fillStyle = color;
         ctx.beginPath(); ctx.arc(px, py, 3, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.stroke();
+        ctx.strokeStyle = THEME.bg; ctx.lineWidth = 1; ctx.stroke();
         ctx.font = FONT_BOLD; ctx.textBaseline = 'top';
         haloText(ctx, label, px, above ? by : by + 12, color);
         ctx.font = FONT_SMALL;
@@ -1073,8 +1072,8 @@ export const windPane = {
     yGrid(R, top, h, sc, yDisp, (v) => String(v));
     if (R.mode === 'hourly') {
       if (settings.uncertainty && ds.band) ensembleBand(R, ds.band.wind_speed_10m, y, R.nowH - HOUR);
-      fillSegs(R, past, y, yB, { color: 'rgba(0,0,0,0.07)' });
-      strokeSegs(R, gPast, y, { color: 'rgba(0,0,0,0.45)', width: 1, dash: [2, 2] });
+      fillSegs(R, past, y, yB, { color: THEME.typicalFill });
+      strokeSegs(R, gPast, y, { color: THEME.pastLight, width: 1, dash: [2, 2] });
       if (gFc) strokeSegs(R, [gFc], y, { color: THEME.fcLight, width: 1, dash: [2, 2] });
       for (const [m, s] of cmp) strokeSegs(R, [s], y, { color: MODEL_COLORS[m], width: 1 });
       strokeSegs(R, past, y, { color: THEME.past, width: 1.4 });
@@ -1117,7 +1116,7 @@ export const windPane = {
       const g = ds.hourlyAt('wind_gusts_10m', t);
       const fut = isFuture(R, t);
       if (!Number.isNaN(sp)) rows.push({ value: `${fmt(U.wind, sp)} ${compass(dir)}`, label: '', color: fut ? THEME.fc : THEME.past, at: sp });
-      if (!Number.isNaN(g)) rows.push({ value: fmt(U.wind, g), label: 'gusts', color: fut ? THEME.fcLight : 'rgba(0,0,0,0.45)', at: g, kind: 'please' });
+      if (!Number.isNaN(g)) rows.push({ value: fmt(U.wind, g), label: 'gusts', color: fut ? THEME.fcLight : THEME.pastLight, at: g, kind: 'please' });
       if (fut && settings.uncertainty) {
         const q = ds.ensAt('wind_speed_10m', t);
         if (q) {
@@ -1177,7 +1176,7 @@ function linePane(cfg) {
       yGrid(R, top, h, sc, yDisp, (v) => String(Math.round(v * 100) / 100));
       if (hourly) {
         if (cfg.bars) {
-          for (const [segs, color] of [[past, 'rgba(0,0,0,0.55)'], [fc ? [fc] : [], THEME.fcLight]]) {
+          for (const [segs, color] of [[past, THEME.pastLight], [fc ? [fc] : [], THEME.fcLight]]) {
             eachVisible(R, segs, (t, v) => {
               if (!(v > 0)) return;
               ctx.fillStyle = color;
@@ -1231,8 +1230,14 @@ export const cloudLayersPane = {
       if (R.mode === 'hourly') {
         const segs = [...ds.pastSegs(name, R.t0, R.t1), ds.fcSeg(name)];
         eachVisible(R, segs, (t, v) => {
-          if (!(v > 2)) return;
-          ctx.fillStyle = `rgba(110,118,130,${Math.min(1, v / 100) * 0.85})`;
+          if (THEME.dark) {
+            // Sky colours as in the strip above: grey bars alone look like clear patches.
+            if (Number.isNaN(v)) return;
+            ctx.fillStyle = skyColor(v, R.isNight ? R.isNight(t - HOUR / 2) : false);
+          } else {
+            if (!(v > 2)) return;
+            ctx.fillStyle = `rgba(${THEME.cloudBar},${Math.min(1, v / 100) * 0.85})`;
+          }
           const a = R.x(t - HOUR), b = R.x(t);
           ctx.fillRect(Math.floor(a), y0 + 1, Math.ceil(b - a), rh - 2);
         });

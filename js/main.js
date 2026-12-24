@@ -1,14 +1,14 @@
 // App shell: wires search, location, units, the graph and the radar map together.
 
 import { Dataset } from './data.js';
-import { Graph, MIN_T, MODEL_COLORS, THEME } from './graph.js';
+import { Graph, MIN_T, MODEL_COLORS, THEME, setPalette } from './graph.js';
 import {
   headerPane, axisPane, tempPane, OPTIONAL_PANES, DEFAULT_PANES,
 } from './panes.js';
 import { MODELS, geocode, reverseGeocode, onActivity, usageToday, quotaBlocks } from './api.js';
 import { defaultUnits, makeConverters, UNIT_OPTIONS, UNIT_NAMES, fmt, compass } from './units.js';
 import { loadSettings, saveSettings, idbClear } from './store.js';
-import { drawIcon, describe, onIconsReady } from './icons.js';
+import { drawIcon, describe, onIconsReady, setIconsDark } from './icons.js';
 import { DAY, HOUR, formatTime } from './tz.js';
 import { RadarMap } from './map.js';
 
@@ -27,6 +27,7 @@ const settings = loadSettings({
   loc: null,
   mru: [],
   mapOpen: false,
+  theme: 'auto', // auto (follow the device) | light | dark
   touchResize: false, // dragging graph borders by touch: too easy to do by accident
 });
 // v2: the ensemble band replaced the multi-model lines as the default, and "feels like"
@@ -36,6 +37,23 @@ if ((settings.version || 1) < 2) {
   delete settings.panes.feels;
   saveSettings(settings);
 }
+
+// index.html sets data-theme the same way before first paint.
+const deviceDark = window.matchMedia('(prefers-color-scheme: dark)');
+function applyTheme() {
+  const dark = settings.theme === 'dark' || (settings.theme !== 'light' && deviceDark.matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  document.querySelector('meta[name=theme-color]').content = dark ? '#1b2c3f' : '#284766';
+  for (const b of document.querySelectorAll('[data-theme-set]')) {
+    const on = b.dataset.themeSet === (dark ? 'dark' : 'light');
+    b.classList.toggle('selected', on);
+    b.setAttribute('aria-pressed', on);
+  }
+  setPalette(dark);
+  setIconsDark(dark);
+}
+applyTheme();
+
 let U = makeConverters(settings.units);
 let ds = null;
 let map = null;
@@ -327,11 +345,14 @@ async function pickOnMap(lat, lon) {
 
 function applyUnits() {
   U = makeConverters(settings.units);
-  for (const b of document.querySelectorAll('.unit-btn')) b.classList.toggle('selected', b.dataset.unit === settings.units[b.dataset.kind]);
+  for (const b of document.querySelectorAll('[data-unit]')) b.classList.toggle('selected', b.dataset.unit === settings.units[b.dataset.kind]);
   save();
   updateNow();
   graph.requestDraw();
 }
+
+function setTheme() { applyTheme(); updateNow(); graph.requestDraw(); if (!$('graphsMenu').hidden) buildMenu(); }
+deviceDark.addEventListener('change', setTheme);
 
 function buildMenu() {
   const m = $('graphsMenu');
@@ -355,6 +376,13 @@ function buildMenu() {
     if (extra) l.appendChild(extra);
     m.appendChild(l);
   };
+  const themeRow = document.createElement('label');
+  themeRow.className = 'unit-row';
+  const themeSel = document.createElement('select');
+  for (const [v, text] of [['auto', 'Match device'], ['light', 'Light'], ['dark', 'Dark']]) themeSel.add(new Option(text, v, false, settings.theme === v));
+  themeSel.onchange = () => { settings.theme = themeSel.value; save(); setTheme(); };
+  themeRow.append('Theme', themeSel);
+  m.appendChild(themeRow);
   h('Graphs');
   const tip = document.createElement('p');
   tip.className = 'note';
@@ -524,7 +552,10 @@ async function boot() {
     if (e.key === 'Escape') { $('results').hidden = true; toggleMenu(false); }
   });
   $('graphsBtn').onclick = () => toggleMenu();
-  for (const b of document.querySelectorAll('.unit-btn')) {
+  for (const b of document.querySelectorAll('[data-theme-set]')) {
+    b.onclick = () => { settings.theme = b.dataset.themeSet; save(); setTheme(); };
+  }
+  for (const b of document.querySelectorAll('[data-unit]')) {
     b.onclick = () => { settings.units[b.dataset.kind] = b.dataset.unit; applyUnits(); };
   }
   $('mapToggle').onclick = () => setMapOpen(!settings.mapOpen);

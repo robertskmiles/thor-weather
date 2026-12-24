@@ -6,6 +6,15 @@
 <meta name="theme-color" content="#284766">
 <meta name="description" content="Zoomable weather graphs: forecast, history back to 1940 and climate averages.">
 <title>Thor — weather graphs</title>
+<script>
+  // Set the theme before first paint; js/main.js takes over from here.
+  (function () {
+    var t;
+    try { t = JSON.parse(localStorage.getItem('thor.settings.v1') || '{}').theme; } catch (e) { /* default */ }
+    var dark = t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  })();
+</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -27,6 +36,9 @@
   </div>
   <div class="units-quick" role="group" aria-label="Precipitation unit">
     <button class="unit-btn" type="button" data-kind="precip" data-unit="mm">mm</button><button class="unit-btn" type="button" data-kind="precip" data-unit="in">in</button>
+  </div>
+  <div class="units-quick" role="group" aria-label="Theme">
+    <button class="unit-btn" type="button" data-theme-set="light" title="Light mode" aria-label="Light mode">☀&#xFE0E;</button><button class="unit-btn" type="button" data-theme-set="dark" title="Dark mode" aria-label="Dark mode">☾</button>
   </div>
 </header>
 

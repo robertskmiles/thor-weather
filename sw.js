@@ -1,6 +1,6 @@
 // Service worker: keeps the app shell available offline. Weather data is cached
 // separately in IndexedDB by the app, so API requests pass straight through.
-const VERSION = 'thor-v4';
+const VERSION = 'thor-v5';
 const SHELL = [
   './', 'index.html', 'css/app.css', 'manifest.webmanifest',
   'js/main.js', 'js/graph.js', 'js/panes.js', 'js/data.js', 'js/rain.js', 'js/api.js', 'js/tz.js',
