@@ -31,6 +31,7 @@ wanted; the code needs no changes for that.
   five centres (ECMWF, ICON, GFS, GEM, UKMO) with seven deterministic models, each system
   weighted equally. The individual models can also be shown as thin lines.
 - **Layout:** drag the line under a graph to resize it; reorder graphs in the Graphs menu.
+  On touch screens resizing is off until switched on in that menu, so panning can't do it.
 - **Past:** ERA5 reanalysis via Open-Meteo's archive API (hourly from 1940), in black.
 - **Climate bands:** grey bands behind the temperature, from ERA5 since 2010. In hourly
   views they follow the time of day (percentiles of the hourly temperature, as the
@@ -38,9 +39,13 @@ wanted; the code needs no changes for that.
 - **Long views:** daily range envelope plus a 1-year running mean (the old "global
   warming" view), share of wet days, per-pixel aggregation.
 - **Panes:** sky/cloud strip, precipitation probability, temperature (with weather
-  icons, feels-like, dew point, daily max/min labels), precipitation amount,
+  icons, feels-like, dew point, daily max/min labels), precipitation amount, rain totals,
   wind with direction arrows and gusts; optional humidity, pressure, cloud layers, UV,
   visibility, snow depth.
+- **Rain totals:** a ramp per rain event with its total on top. Four dry hours end an event,
+  and midnight doesn't, so 6pm–4am rain is one total. Rain lasting over 36 hours is split by
+  day (a first or last part under 6 hours joins its neighbour). Hovering adds the calendar
+  day's total. In daily views it shows precipitation since 1 January against the average.
 - **Radar map:** Leaflet + OpenStreetMap with RainViewer radar playback (last ~2 hours,
   global). Click the map to pick a location.
 
@@ -74,6 +79,7 @@ viewed daily. The Graphs menu shows today's total from this browser.
 | `js/graph.js`   | canvas graph engine: layout, ticks, pan/zoom/pinch, crosshair        |
 | `js/panes.js`   | the individual graphs                                                |
 | `js/data.js`    | per-location dataset: forecast, history, daily aggregation, climate  |
+| `js/rain.js`    | rain events (dry-gap rule) and accumulation since 1 January          |
 | `js/api.js`     | Open-Meteo/Nominatim calls, rate-limit scheduler, cache wrapper      |
 | `js/map.js`     | Leaflet map + RainViewer radar playback                              |
 | `js/tz.js`      | location time-zone maths (independent of the browser's zone)         |

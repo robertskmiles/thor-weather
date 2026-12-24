@@ -315,6 +315,11 @@ export class Dataset extends EventTarget {
       }
     } else {
       const end = Math.min(t1, this.dailyFcStart);
+      // Accumulated precipitation needs its whole year, even if the view starts later.
+      if (groups.includes('p') && t0 >= end) {
+        const jan1 = this.zone.fromLocal(this.zone.parts(t0).y, 0, 1);
+        if (jan1 < this.dailyFcStart) this.ensureDailyDecade(Math.floor(new Date(jan1 + DAY).getUTCFullYear() / 10) * 10, 'p', 4);
+      }
       if (t0 < end) {
         const d0 = Math.floor(new Date(Math.max(t0, min)).getUTCFullYear() / 10) * 10;
         const d1 = Math.floor(new Date(end).getUTCFullYear() / 10) * 10;

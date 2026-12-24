@@ -21,12 +21,13 @@ const settings = loadSettings({
   models: false,
   uncertainty: true,
   feels: true,
-  dew: true,
-  climate: true,
+  dew: false,
+  climate: false,
   icons: true,
   loc: null,
   mru: [],
-  mapOpen: window.innerWidth > 760,
+  mapOpen: false,
+  touchResize: false, // dragging graph borders by touch: too easy to do by accident
 });
 // v2: the ensemble band replaced the multi-model lines as the default, and "feels like"
 // moved into the temperature graph.
@@ -51,13 +52,16 @@ function toast(msg, ms = 4000) {
 
 // ---- graph -------------------------------------------------------------------------------
 
-// Graph order: the user's order, then any graphs it doesn't mention, in default order.
+// Graph order: the user's order, with any graphs it doesn't mention (added since) placed
+// after the graph they follow by default.
 function orderedPanes() {
   const all = OPTIONAL_PANES.map((x) => x.pane);
   const byId = new Map(all.map((p) => [p.id, p]));
   const out = [];
   for (const id of settings.paneOrder || []) if (byId.has(id)) { out.push(byId.get(id)); byId.delete(id); }
-  for (const p of all) if (byId.has(p.id)) out.push(p);
+  all.forEach((p, i) => {
+    if (byId.has(p.id)) out.splice(i ? out.indexOf(all[i - 1]) + 1 : 0, 0, p);
+  });
   return out;
 }
 
@@ -98,6 +102,7 @@ const graph = new Graph($('graph'), {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(save, 300);
   },
+  canTouchResize: () => settings.touchResize,
   getContext: () => ({
     U, settings,
     cmpModels: settings.models ? MODELS.map((m) => m.id).filter((id) => id !== settings.model) : [],
@@ -322,7 +327,7 @@ async function pickOnMap(lat, lon) {
 
 function applyUnits() {
   U = makeConverters(settings.units);
-  for (const b of document.querySelectorAll('.unit-btn')) b.classList.toggle('selected', b.dataset.t === settings.units.temperature);
+  for (const b of document.querySelectorAll('.unit-btn')) b.classList.toggle('selected', b.dataset.unit === settings.units[b.dataset.kind]);
   save();
   updateNow();
   graph.requestDraw();
@@ -353,8 +358,12 @@ function buildMenu() {
   h('Graphs');
   const tip = document.createElement('p');
   tip.className = 'note';
-  tip.textContent = 'Drag the line under a graph to resize it; use the arrows to reorder.';
+  const touch = window.matchMedia('(any-pointer: coarse)').matches;
+  tip.textContent = touch
+    ? 'Use the arrows to reorder. With resizing on, drag the line under a graph to resize it.'
+    : 'Drag the line under a graph to resize it; use the arrows to reorder.';
   m.appendChild(tip);
+  if (touch) check('Resize graphs by touch', () => settings.touchResize, (v) => { settings.touchResize = v; });
   for (const pane of orderedPanes()) {
     const { name, fixed } = OPTIONAL_PANES.find((x) => x.pane === pane);
     const row = document.createElement('div');
@@ -383,8 +392,12 @@ function buildMenu() {
     m.appendChild(row);
   }
   const reset = document.createElement('button');
-  reset.type = 'button'; reset.className = 'btn small'; reset.textContent = 'Reset order and sizes';
-  reset.onclick = () => { settings.paneOrder = null; settings.paneHeights = {}; save(); graph.requestDraw(); buildMenu(); };
+  reset.type = 'button'; reset.className = 'btn small'; reset.textContent = 'Reset to default layout';
+  reset.onclick = () => {
+    Object.assign(settings, { panes: { ...DEFAULT_PANES }, paneOrder: null, paneHeights: {}, dew: false, climate: false });
+    save(); graph.requestDraw(); buildMenu();
+    if (ds) ds.ensure(graph.view.t0, graph.view.t1, graph.mode, neededGroups());
+  };
   m.appendChild(reset);
   h('Temperature graph');
   check('Forecast uncertainty (all models)', () => settings.uncertainty, (v) => { settings.uncertainty = v; });
@@ -512,7 +525,7 @@ async function boot() {
   });
   $('graphsBtn').onclick = () => toggleMenu();
   for (const b of document.querySelectorAll('.unit-btn')) {
-    b.onclick = () => { settings.units.temperature = b.dataset.t; applyUnits(); };
+    b.onclick = () => { settings.units[b.dataset.kind] = b.dataset.unit; applyUnits(); };
   }
   $('mapToggle').onclick = () => setMapOpen(!settings.mapOpen);
   setMapOpen(settings.mapOpen);

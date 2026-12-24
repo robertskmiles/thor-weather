@@ -1,8 +1,9 @@
 // Pane definitions for the graph. Each pane draws one measure against the shared time
 // axis and contributes rows to the crosshair readout.
 
-import { HOUR, DAY, hourLabel, uses12h } from './tz.js';
+import { HOUR, DAY, DOW_SHORT, hourLabel, uses12h } from './tz.js';
 import { lowerBound, climAt, climHourAt } from './data.js';
+import { rainEvents, eventSoFar, yearTotals, averageSoFar } from './rain.js';
 import { MODELS } from './api.js';
 import { drawIcon, describe } from './icons.js';
 import { fmt, compass } from './units.js';
@@ -806,7 +807,7 @@ export const tempPane = {
 // ---------------------------------------------------------------------------------------
 
 export const precipAmtPane = {
-  id: 'precipAmt', label: 'Precipitation amount', height: 50, dailyGroups: ['p'],
+  id: 'precipAmt', label: 'Precipitation amount', height: 71, dailyGroups: ['p'],
   draw(R, top, h) {
     const { ctx, ds, U } = R;
     const P = U.precip;
@@ -881,8 +882,166 @@ export const precipAmtPane = {
 
 // ---------------------------------------------------------------------------------------
 
+// Rain totals. Hourly views: a ramp per rain event (see rain.js) with its total on top.
+// Daily views: accumulation since 1 January against the average year.
+const fmtTotal = (U, mm) => {
+  const x = U.precip.conv(mm);
+  return x >= 100 ? `${Math.round(x)} ${U.precip.label}` : fmt(U.precip, mm);
+};
+
+export const rainTotalPane = {
+  id: 'rainTotal', label: 'Rain totals', height: 62, dailyGroups: ['p'],
+  draw(R, top, h) {
+    R.bg(top, h, { grid: true });
+    this._y = null;
+    if (R.mode === 'hourly') this.drawEvents(R, top, h);
+    else this.drawYears(R, top, h);
+  },
+
+  scale(R, top, h, max) {
+    const P = R.U.precip;
+    const yT = top + 17, yB = top + h - 2;
+    const sc = niceScale(0, P.conv(max), 2);
+    const yDisp = (d) => yB - d / sc.hi * (yB - yT);
+    this._y = (mm) => yDisp(P.conv(mm));
+    yGrid(R, top, h, sc, yDisp, (v) => String(Math.round(v * 100) / 100));
+    return { y: this._y, yT, yB };
+  },
+
+  // Draw labels [{ x, y, text, weight }], heaviest first: above the point, else beside or
+  // below it. A label that would overlap another or the pane title in every spot is dropped.
+  placeTotals(R, top, title, labels) {
+    const { ctx } = R;
+    ctx.font = FONT_SMALL;
+    const boxes = [{ a: R.W - 8 - ctx.measureText(title).width, b: R.W, y: top + 8 }];
+    paneTitle(R, top, title);
+    ctx.save();
+    ctx.font = FONT_BOLD; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    for (const l of labels.sort((p, q) => q.weight - p.weight)) {
+      const w = ctx.measureText(l.text).width;
+      for (const [cx, cy] of [[l.x - w / 2, l.y - 7], [l.x - w - 5, l.y + 1], [l.x + 5, l.y + 5], [l.x - w / 2, l.y + 9]]) {
+        const a = Math.max(2, Math.min(R.W - w - 2, cx));
+        const y = Math.max(top + 9, cy);
+        if (boxes.some((o) => a < o.b + 5 && a + w > o.a - 5 && Math.abs(y - o.y) < 13)) continue;
+        boxes.push({ a, b: a + w, y });
+        haloText(ctx, l.text, a, y, THEME.text);
+        break;
+      }
+    }
+    ctx.restore();
+  },
+
+  drawEvents(R, top, h) {
+    const { ctx, ds, U } = R;
+    const events = rainEvents(ds, R.t0, R.t1);
+    const { y, yB } = this.scale(R, top, h, Math.max(4, ...events.map((e) => e.total)));
+    const labels = [];
+    for (const e of events) {
+      // The part already fallen is darker than the forecast part, as on the hourly bars.
+      for (const future of [false, true]) {
+        const a = future ? Math.max(e.t0, R.nowH) : e.t0;
+        const b = future ? e.t1 : Math.min(e.t1, R.nowH);
+        if (b <= a) continue;
+        const pts = [[a, eventSoFar(e, a)], ...e.pts.filter((p) => p.t > a && p.t <= b).map((p) => [p.t, p.cum])];
+        const path = () => { ctx.beginPath(); pts.forEach(([t, c], i) => (i ? ctx.lineTo(R.x(t), y(c)) : ctx.moveTo(R.x(t), y(c)))); };
+        path();
+        ctx.lineTo(R.x(b), yB); ctx.lineTo(R.x(a), yB); ctx.closePath();
+        ctx.fillStyle = precipColor(e.total, e.snow, future ? 0.2 : 0.38);
+        ctx.fill();
+        path();
+        ctx.strokeStyle = precipColor(e.total, e.snow, future ? 0.7 : 1);
+        ctx.lineWidth = 1.5; ctx.lineJoin = 'round';
+        ctx.stroke();
+      }
+      // Drizzle stays unlabelled until there's room for it.
+      if (e.total < 1 && R.dayW < 200) continue;
+      const tl = Math.min(e.t1, R.t1);
+      labels.push({ x: R.x(tl), y: y(eventSoFar(e, tl)), text: `${e.partial ? '≥ ' : ''}${fmt(U.precip, e.total)}`, weight: e.total });
+    }
+    this.placeTotals(R, top, 'Rain total per event', labels);
+  },
+
+  drawYears(R, top, h) {
+    const { ctx, ds, U } = R;
+    const years = yearTotals(ds, R.t0, R.t1);
+    const C = showClim(R) ? ds.climate : null;
+    let max = 10;
+    for (const yr of years) {
+      for (const p of yr.pts) if (p.t >= R.t0 && p.t <= R.t1 + DAY) max = Math.max(max, p.cum);
+      if (C && yr.end > R.t0) max = Math.max(max, averageSoFar(C, R.zone, Math.min(yr.end, R.t1), yr.year));
+    }
+    const { y, yB } = this.scale(R, top, h, max);
+    const labels = [];
+    for (const yr of years) {
+      if (C) {
+        const pts = [];
+        const x1 = Math.min(R.W + 3, R.x(yr.end));
+        for (let x = Math.max(-3, R.x(yr.start)); x < x1; x += 3) pts.push({ x, v: averageSoFar(C, R.zone, R.tAt(x), yr.year) });
+        pts.push({ x: x1, v: averageSoFar(C, R.zone, R.tAt(x1), yr.year) });
+        strokePts(R, pts, y, THEME.climLine, 1.2, [4, 3]);
+      }
+      if (!yr.pts.length) continue;
+      let px = R.x(yr.start), c = 0;
+      ctx.beginPath(); ctx.moveTo(px, y(0));
+      yr.pts.forEach((p, i) => {
+        const x = R.x(p.t);
+        c = p.cum;
+        if (x - px < 0.5 && i < yr.pts.length - 1) return;
+        ctx.lineTo(x, y(c)); px = x;
+      });
+      ctx.strokeStyle = THEME.rain; ctx.lineWidth = 1.5; ctx.lineJoin = 'round';
+      ctx.stroke();
+      ctx.lineTo(px, yB); ctx.lineTo(R.x(yr.start), yB); ctx.closePath();
+      ctx.fillStyle = precipColor(1, 0, 0.18);
+      ctx.fill();
+      const last = yr.pts[yr.pts.length - 1];
+      if (last.t <= R.t1 && last.t > R.t0) labels.push({ x: R.x(last.t), y: y(last.cum), text: fmtTotal(U, last.cum), weight: last.t });
+    }
+    this.placeTotals(R, top, `Precipitation since 1 January (${U.precip.label})${C ? ' · dashed: average' : ''}`, labels);
+  },
+
+  readout(R, t) {
+    const { ds, U, zone } = R;
+    const rows = [];
+    if (R.mode === 'hourly') {
+      const e = rainEvents(ds, t - HOUR, t + HOUR).find((x) => t >= x.t0 && t <= x.t1);
+      const d0 = zone.startOfDay(t), d1 = zone.addDays(d0, 1);
+      if (e) {
+        const color = precipColor(e.total, e.snow);
+        const clock = (x) => hourLabel(zone.parts(x).h);
+        const long = e.t1 - e.t0 > 18 * HOUR; // clock times alone would be ambiguous
+        const when = (x) => (long ? `${DOW_SHORT[zone.parts(x).dow]} ` : '') + clock(x);
+        rows.push({
+          value: `${e.partial ? '≥ ' : ''}${fmt(U.precip, e.total)}`, color, info: true,
+          label: `${when(e.t0)}–${when(e.t1)}, peak ${fmt(U.precip, e.peak)}/h`,
+        });
+        const now = R.now > e.t0 && R.now < e.t1;
+        const cum = eventSoFar(e, now ? R.nowH : t);
+        if (now || t < e.t1) rows.push({ value: fmt(U.precip, cum), label: now ? 'so far' : `by ${clock(t)}`, color, at: cum });
+      }
+      // The calendar day, when it differs from the event under the cursor.
+      const day = ds.dailyAt('precipitation_sum', t);
+      if (day > 0.05 && !(e && e.t0 >= d0 && e.t1 <= d1 && Math.abs(e.total - day) < 0.05)) {
+        rows.push({ value: fmt(U.precip, day), label: `all day ${DOW_SHORT[zone.parts(t).dow]}`, color: THEME.climLine, info: true });
+      }
+      return rows;
+    }
+    const yr = yearTotals(ds, t, t)[0];
+    const p = yr && yr.pts.find((q) => q.t > t);
+    if (!p) return rows;
+    const avg = ds.climate ? averageSoFar(ds.climate, zone, t, yr.year) : 0;
+    rows.push({
+      value: fmtTotal(U, p.cum), color: THEME.rain, at: p.cum,
+      label: `since 1 Jan${avg > 0 ? ` · ${Math.round(100 * p.cum / avg)}% of average` : ''}`,
+    });
+    return rows;
+  },
+};
+
+// ---------------------------------------------------------------------------------------
+
 export const windPane = {
-  id: 'wind', label: 'Wind', height: 66, dailyGroups: ['w'],
+  id: 'wind', label: 'Wind', height: 86, dailyGroups: ['w'],
   draw(R, top, h) {
     const { ctx, ds, U, settings } = R;
     const Wc = U.wind;
@@ -1099,20 +1258,21 @@ export const cloudLayersPane = {
 
 export const OPTIONAL_PANES = [
   { pane: skyPane, name: 'Sky (cloud cover)' },
-  { pane: precipProbPane, name: 'Precipitation probability' },
+  { pane: cloudLayersPane, name: 'Cloud layers' },
   { pane: tempPane, name: 'Temperature', fixed: true },
   { pane: precipAmtPane, name: 'Precipitation amount' },
+  { pane: rainTotalPane, name: 'Rain totals' },
+  { pane: precipProbPane, name: 'Precipitation probability' },
   { pane: windPane, name: 'Wind' },
   { pane: humidityPane, name: 'Humidity' },
   { pane: pressurePane, name: 'Pressure' },
-  { pane: cloudLayersPane, name: 'Cloud layers' },
   { pane: uvPane, name: 'UV index' },
   { pane: visibilityPane, name: 'Visibility' },
   { pane: snowDepthPane, name: 'Snow depth' },
 ];
 
 export const DEFAULT_PANES = {
-  sky: true, precipProb: true, temp: true, precipAmt: true, wind: true,
-  humidity: false, pressure: false, cloudLayers: false, uv: false,
+  sky: true, precipProb: true, temp: true, precipAmt: true, rainTotal: true, wind: true,
+  humidity: false, pressure: false, cloudLayers: true, uv: true,
   visibility: false, snowDepth: false,
 };

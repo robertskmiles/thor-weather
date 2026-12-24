@@ -304,7 +304,7 @@ function computePeriods(zone, t0, t1, unit) {
 // ---- the Graph --------------------------------------------------------------------------
 
 export class Graph {
-  constructor(el, { onViewChange, getPanes, getContext, getHeight, onResizePane } = {}) {
+  constructor(el, { onViewChange, getPanes, getContext, getHeight, onResizePane, canTouchResize } = {}) {
     this.el = el;
     this.canvas = document.createElement('canvas');
     this.canvas.tabIndex = 0;
@@ -322,6 +322,7 @@ export class Graph {
     this.getPanes = getPanes;
     this.getHeight = getHeight || ((p) => p.height);
     this.onResizePane = onResizePane || (() => {});
+    this.canTouchResize = canTouchResize || (() => true);
     this.getContext = getContext;
     const now = Date.now();
     this.view = { t0: now - DAY, t1: now + 6 * DAY };
@@ -414,7 +415,8 @@ export class Graph {
       const p = pos(e);
       pointers.set(e.pointerId, p);
       this.stopInertia();
-      const sep = pointers.size === 1 && this.separatorAt(p.y, e.pointerType === 'mouse' ? 4 : 10);
+      const canResize = e.pointerType === 'mouse' || this.canTouchResize();
+      const sep = pointers.size === 1 && canResize && this.separatorAt(p.y, e.pointerType === 'mouse' ? 4 : 10);
       if (sep) {
         this.gesture = { kind: 'resize', y0: p.y, a: sep.a, b: sep.b, ha: sep.a.h, hb: sep.b.h, type: e.pointerType };
       } else if (pointers.size === 1) {
